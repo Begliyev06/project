@@ -7,64 +7,73 @@
 </head>
 <body>
   <video id="v" autoplay playsinline width="100%"></video>
-  <button id="b">Read text</button>
+  <button id="b" style="width:100%;font-size:24px;padding:16px">Read text</button>
   <p id="out"></p>
 
   <script>
+    const LANG = "en-US"; // voice language: "zh-CN" Chinese, "ru-RU" Russian, "tr-TR" Turkish
+    const PROMPT =
+      "Read the text in this photo exactly as written, in reading order. " +
+      "Keep the punctuation. Reply with only the text, no comments.";
+
     const v = document.getElementById("v");
+    const b = document.getElementById("b");
     const out = document.getElementById("out");
 
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: "environment" } })
       .then(s => (v.srcObject = s));
 
-    document.getElementById("b").onclick = async () => {
-      const c = document.createElement("canvas");
-      c.width = v.videoWidth;
-      c.height = v.videoHeight;
-      c.getContext("2d").drawImage(v, 0, 0);
-      const image = c.toDataURL("image/jpeg", 0.7);
-
-      out.textContent = "Reading...";
-      const r = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          image,
-          prompt: "Read the text in this photo and translate it to English. Reply with only the translation.",
-        }),
-      });
-      const d = await r.json();
-      out.textContent = d.text;
-
-      const u = new SpeechSynthesisUtterance(d.text);
-      u.lang = "en-US";
-      speechSynthesis.speak(u);
-    };
-
     function speak(text) {
-  speechSynthesis.cancel();
-  text = text.replace(/[*#_`]/g, "");
-  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en"));
-  const voice =
-    voices.find(v => /natural|neural|google|enhanced|premium/i.test(v.name)) ||
-    voices[0];
-  const parts = text.match(/[^.!?,;:\n]+[.!?,;:]*/g) || [text];
-  let i = 0;
+      speechSynthesis.cancel();
+      text = text.replace(/[*#_`]/g, "");
+      const voices = speechSynthesis.getVoices().filter(x => x.lang.startsWith(LANG.slice(0, 2)));
+      const voice =
+        voices.find(x => /natural|neural|google|enhanced|premium/i.test(x.name)) || voices[0];
+      const parts = text.match(/[^.!?,;:。！？，；：\n]+[.!?,;:。！？，；：]*/g) || [text];
+      let i = 0;
 
-  function next() {
-    if (i >= parts.length) return;
-    const part = parts[i++].trim();
-    if (!part) return next();
-    speak(d.text);
-    if (voice) u.voice = voice;
-    u.rate = 0.85; // lower = slower
-    const last = part.slice(-1);
-    const pause = /[.!?]/.test(last) ? 700 : /[,;:]/.test(last) ? 300 : 100;
-    u.onend = () => setTimeout(next, pause);
-  }
-  next();
-}
+      function next() {
+        if (i >= parts.length) return;
+        const part = parts[i++].trim();
+        if (!part) return next();
+        const u = new SpeechSynthesisUtterance(part);
+        u.lang = LANG;
+        if (voice) u.voice = voice;
+        u.rate = 0.85;
+        const last = part.slice(-1);
+        const pause = /[.!?。！？]/.test(last) ? 700 : /[,;:，；：]/.test(last) ? 300 : 100;
+        u.onend = () => setTimeout(next, pause);
+        speechSynthesis.speak(u);
+      }
+      next();
+    }
+
+    b.onclick = async () => {
+      try {
+        b.disabled = true;
+        out.textContent = "Reading...";
+
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext("2d").drawImage(v, 0, 0);
+        const image = c.toDataURL("image/jpeg", 0.8);
+
+        const r = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ image, prompt: PROMPT }),
+        });
+        const d = await r.json();
+        out.textContent = d.text;
+        speak(d.text);
+      } catch (e) {
+        out.textContent = "Error: " + e.message;
+      } finally {
+        b.disabled = false;
+      }
+    };
   </script>
 </body>
 </html>
