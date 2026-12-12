@@ -11,19 +11,35 @@
   <img id="p" width="100%">
 
   <script>
-    const v = document.getElementById("v");
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" } })
-      .then(s => v.srcObject = s);
+  const v = document.getElementById("v");
+  const p = document.getElementById("p");
+  let timer = null;
 
-    document.getElementById("b").onclick = () => {
-      const c = document.createElement("canvas");
-      c.width = v.videoWidth;
-      c.height = v.videoHeight;
-      c.getContext("2d").drawImage(v, 0, 0);
-      const photo = c.toDataURL("image/jpeg", 0.7);
-      document.getElementById("p").src = photo;
-    };
-  </script>
+  navigator.mediaDevices
+    .getUserMedia({ video: { facingMode: "environment" } })
+    .then(s => v.srcObject = s);
+
+  function takePhoto() {
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    p.src = c.toDataURL("image/jpeg", 0.7);
+  }
+
+  const b = document.getElementById("b");
+  b.onclick = () => {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+      b.textContent = "Start auto photo";
+    } else {
+      takePhoto();
+      timer = setInterval(takePhoto, 5000);
+      b.textContent = "Stop auto photo";
+    }
+  };
+  b.textContent = "Start auto photo";
+</script>
 </body>
 </html>
