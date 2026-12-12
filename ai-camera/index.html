@@ -41,6 +41,30 @@
       u.lang = "en-US";
       speechSynthesis.speak(u);
     };
+
+    function speak(text) {
+  speechSynthesis.cancel();
+  text = text.replace(/[*#_`]/g, "");
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith("en"));
+  const voice =
+    voices.find(v => /natural|neural|google|enhanced|premium/i.test(v.name)) ||
+    voices[0];
+  const parts = text.match(/[^.!?,;:\n]+[.!?,;:]*/g) || [text];
+  let i = 0;
+
+  function next() {
+    if (i >= parts.length) return;
+    const part = parts[i++].trim();
+    if (!part) return next();
+    speak(d.text);
+    if (voice) u.voice = voice;
+    u.rate = 0.85; // lower = slower
+    const last = part.slice(-1);
+    const pause = /[.!?]/.test(last) ? 700 : /[,;:]/.test(last) ? 300 : 100;
+    u.onend = () => setTimeout(next, pause);
+  }
+  next();
+}
   </script>
 </body>
 </html>
