@@ -10,16 +10,14 @@
   <button id="b">Take photo</button>
   <img id="p" width="100%">
 
-  <script>
+<script>
   const v = document.getElementById("v");
   const p = document.getElementById("p");
+  const b = document.getElementById("b");
   let timer = null;
 
-  navigator.mediaDevices
-    .getUserMedia({ video: { facingMode: "environment" } })
-    .then(s => v.srcObject = s);
-
   function takePhoto() {
+    if (!v.videoWidth) return; // camera not ready yet
     const c = document.createElement("canvas");
     c.width = v.videoWidth;
     c.height = v.videoHeight;
@@ -27,19 +25,25 @@
     p.src = c.toDataURL("image/jpeg", 0.7);
   }
 
-  const b = document.getElementById("b");
-  b.onclick = () => {
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-      b.textContent = "Start auto photo";
-    } else {
-      takePhoto();
-      timer = setInterval(takePhoto, 5000);
-      b.textContent = "Stop auto photo";
-    }
-  };
-  b.textContent = "Start auto photo";
+  function start() {
+    timer = setInterval(takePhoto, 5000);
+    b.textContent = "Stop";
+  }
+
+  function stop() {
+    clearInterval(timer);
+    timer = null;
+    b.textContent = "Start";
+  }
+
+  b.onclick = () => (timer ? stop() : start());
+
+  navigator.mediaDevices
+    .getUserMedia({ video: { facingMode: "environment" } })
+    .then(s => {
+      v.srcObject = s;
+      v.onloadedmetadata = start; // starts automatically
+    });
 </script>
 </body>
 </html>
