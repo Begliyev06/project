@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Camera</title>
+</head>
+<body>
+  <video id="v" autoplay playsinline width="100%"></video>
+  <button id="b">Take photo</button>
+  <img id="p" width="100%">
+
+  <script>
+    const v = document.getElementById("v");
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: "environment" } })
+      .then(s => v.srcObject = s);
+
+    document.getElementById("b").onclick = () => {
+      const c = document.createElement("canvas");
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext("2d").drawImage(v, 0, 0);
+      const photo = c.toDataURL("image/jpeg", 0.7);
+      document.getElementById("p").src = photo;
+    };
+  </script>
+</body>
+</html>
