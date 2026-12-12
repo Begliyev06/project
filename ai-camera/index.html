@@ -7,43 +7,40 @@
 </head>
 <body>
   <video id="v" autoplay playsinline width="100%"></video>
-  <button id="b">Take photo</button>
-  <img id="p" width="100%">
+  <button id="b">Read text</button>
+  <p id="out"></p>
 
-<script>
-  const v = document.getElementById("v");
-  const p = document.getElementById("p");
-  const b = document.getElementById("b");
-  let timer = null;
+  <script>
+    const v = document.getElementById("v");
+    const out = document.getElementById("out");
 
-  function takePhoto() {
-    if (!v.videoWidth) return; // camera not ready yet
-    const c = document.createElement("canvas");
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    c.getContext("2d").drawImage(v, 0, 0);
-    p.src = c.toDataURL("image/jpeg", 0.7);
-  }
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: "environment" } })
+      .then(s => (v.srcObject = s));
 
-  function start() {
-    timer = setInterval(takePhoto, 5000);
-    b.textContent = "Stop";
-  }
+    document.getElementById("b").onclick = async () => {
+      const c = document.createElement("canvas");
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext("2d").drawImage(v, 0, 0);
+      const image = c.toDataURL("image/jpeg", 0.7);
 
-  function stop() {
-    clearInterval(timer);
-    timer = null;
-    b.textContent = "Start";
-  }
+      out.textContent = "Reading...";
+      const r = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          image,
+          prompt: "Read the text in this photo and translate it to English. Reply with only the translation.",
+        }),
+      });
+      const d = await r.json();
+      out.textContent = d.text;
 
-  b.onclick = () => (timer ? stop() : start());
-
-  navigator.mediaDevices
-    .getUserMedia({ video: { facingMode: "environment" } })
-    .then(s => {
-      v.srcObject = s;
-      v.onloadedmetadata = start; // starts automatically
-    });
-</script>
+      const u = new SpeechSynthesisUtterance(d.text);
+      u.lang = "en-US";
+      speechSynthesis.speak(u);
+    };
+  </script>
 </body>
 </html>
