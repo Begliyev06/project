@@ -3,12 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Math Solver</title>
+  <title>Math Dictation</title>
   <style>
     body { font-family: sans-serif; margin: 0; padding: 8px; }
     button { width: 100%; font-size: 26px; padding: 20px; margin-top: 8px; }
     #shot { width: 100%; margin-top: 8px; display: none; }
-    #out { white-space: pre-wrap; font-size: 18px; }
+    #out { font-size: 18px; }
+    .row { padding: 8px; margin: 6px 0; border-radius: 8px; background: #f2f2f2; }
+    .now { background: #ffe9a8; font-weight: bold; }
+    .why { color: #666; font-size: 15px; }
     #info { font-size: 12px; color: #888; }
   </style>
 </head>
@@ -16,29 +19,48 @@
   <video id="v" autoplay playsinline width="100%"></video>
   <button id="go">Take photo and solve</button>
   <img id="shot">
-  <p id="out"></p>
+  <div id="out"></div>
   <p id="info"></p>
 
   <script>
-    // ===== Settings =====
+    // ===== Settings you can change =====
     const LANG = "en-US";
-    const RATE = 0.8;             // speed: lower = slower
-    const PAUSE_SENTENCE = 2500;  // ms of silence after a sentence (time to write)
-    const PAUSE_COMMA = 400;
-    const VOICE_NAME = "";        // optional: exact voice name; empty = best voice automatically
+    const RATE_FIRST = 0.8;     // first reading speed (lower = slower)
+    const RATE_SECOND = 0.65;   // second reading, slower
+    const PAUSE_FIRST = 1200;   // ms of silence after each piece, first reading
+    const PAUSE_SECOND = 2200;  // ms of silence after each piece, second reading
+    const LINE_PAUSE = 3000;    // ms of silence after a finished line
+    const READ_WHY = true;      // say the short reason after each line (false = skip)
+    const VOICE_NAME = "";      // optional exact voice name; empty = best voice automatically
 
-    const PROMPT = `You are a careful math tutor. The photo shows a math question. A student will listen and WRITE the answer by hand, slowly, so speak in the exact order it should be written.
+    const PROMPT = `You are a careful calculus and math tutor. The photo shows a math question. A student will LISTEN and WRITE the solution by hand, copying exactly what you dictate. Reply with ONLY one JSON object, no other text, no code fences.
 
-First read the whole question carefully. If any part is unclear or cut off, say exactly what you cannot read, and stop. Never guess missing information.
+Format:
+{"unclear":"","idea":"","lines":[{"say":"","why":""}],"final":""}
 
-Then decide the question type yourself and answer in that style:
-1. Multiple choice: say "The answer is option", then the letter and its value. Then give a reason in two sentences at most.
-2. Final answer only (find the value, evaluate, simplify, true or false): say "The final answer is", then the answer. Then one short sentence of check. No steps.
-3. Full solution (solve, prove, show that, work out in detail, or several parts): give every step in writing order. Start each step with "Step one", "Step two", and so on. One short sentence per step. Finish with "Final answer:".
-
-Accuracy: solve carefully. Before answering, check by substituting back or by a second method. For multiple choice, test every option, not only the first. If the check does not match, redo it. If you are still not sure, say so.
-
-Speaking: this will be read aloud. No symbols, no markdown, no LaTeX. Say math in words, in writing order: "x squared", "open bracket x plus two close bracket", "numerator three over denominator x", "square root of", "equals", "three point five". Put each step on its own line. Reply in English.`;
+Rules:
+1. Read the whole question first. If something is unreadable or cut off, put exactly what you cannot read in "unclear" and leave everything else empty. Never guess missing information.
+2. Decide the question type yourself:
+ - Multiple choice: "lines" is an empty list. "final" is the option letter and its value, for example: option B, x equals three. "idea" is one sentence of reason.
+ - Final answer only (the question only wants the result, or fill in the blank): "lines" is an empty list. "final" is the answer. "idea" is one sentence of check.
+ - Full solution (solve, calculate, prove, show that, find the integral or derivative with working): fill "lines". If you are unsure which type it is, give the full solution.
+3. "idea" is one sentence about the method. The student does not write it.
+4. Each item in "lines" is exactly ONE line that the student writes on paper. "say" is how to dictate that line. "why" is one short sentence of reason, not written.
+5. Use the same dictation words every time:
+ - fraction: "fraction, top ..., bottom ..., end fraction"
+ - power: "x to the power of 3". If the power is longer than one symbol: "e to the power of, 2 x plus 1, end power"
+ - roots: "square root of, ..., end root"
+ - integral: "integral sign, ..., d x"
+ - logarithm: "ln of absolute value of, x plus 3, end absolute value"
+ - brackets: "open bracket" and "close bracket"
+ - functions: "sine of x", "cosine of x", "arctan of x"
+ - equals sign: "equals"
+ - end of an indefinite integral: "plus capital C"
+ - derivative: "d y over d x"
+6. Separate the pieces of each "say" with commas, so each piece can be written before the next one. Each piece has at most six words.
+7. Accuracy: solve carefully, then check by differentiating or substituting back. For multiple choice, test every option. If the check fails, redo the problem. If you are still not sure, say so in "idea".
+8. Whole numbers as digits. Decimals in words, like three point five. No symbols, no LaTeX, no markdown, no quotation marks and no backslashes inside the strings.
+9. Reply in English.`;
 
     const v = document.getElementById("v");
     const go = document.getElementById("go");
@@ -46,9 +68,10 @@ Speaking: this will be read aloud. No symbols, no markdown, no LaTeX. Say math i
     const shot = document.getElementById("shot");
     const info = document.getElementById("info");
     let track = null;
-    let speakId = 0;
+    let runId = 0;
+    let voice = null;
 
-    // ===== Camera (sharp + continuous focus) =====
+    // ===== Camera: sharp, continuous focus =====
     navigator.mediaDevices
       .getUserMedia({
         video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -61,7 +84,6 @@ Speaking: this will be read aloud. No symbols, no markdown, no LaTeX. Say math i
         } catch (e) {}
       });
 
-    // ===== Take photo =====
     function shrink(source, w, h) {
       const scale = Math.min(1, 2000 / Math.max(w, h));
       const c = document.createElement("canvas");
@@ -74,7 +96,7 @@ Speaking: this will be read aloud. No symbols, no markdown, no LaTeX. Say math i
     async function capture() {
       if (track && window.ImageCapture) {
         try {
-          const blob = await new ImageCapture(track).takePhoto(); // focuses, then takes a full photo
+          const blob = await new ImageCapture(track).takePhoto();
           const bmp = await createImageBitmap(blob);
           return shrink(bmp, bmp.width, bmp.height);
         } catch (e) {}
@@ -94,42 +116,107 @@ Speaking: this will be read aloud. No symbols, no markdown, no LaTeX. Say math i
       );
     }
 
-    function speak(text) {
-      speechSynthesis.cancel();
-      const id = ++speakId;
-      text = text.replace(/[*#_`]/g, "");
-      const voice = pickVoice();
-      info.textContent = voice ? "Voice: " + voice.name : "";
-      const parts = text.match(/[^.!?,;:。！？，；：\n]+[.!?,;:。！？，；：]*/g) || [text];
-      let i = 0;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
 
-      function next() {
-        if (id !== speakId || i >= parts.length) return;
-        const part = parts[i++].trim();
-        if (!part) return next();
-        const u = new SpeechSynthesisUtterance(part);
+    function say(text, rate, id) {
+      return new Promise(resolve => {
+        if (id !== runId) return resolve();
+        const u = new SpeechSynthesisUtterance(text.replace(/[*#_`]/g, ""));
         u.lang = LANG;
         if (voice) u.voice = voice;
-        u.rate = RATE;
-        const last = part.slice(-1);
-        const pause = /[.!?。！？]/.test(last) ? PAUSE_SENTENCE
-                    : /[,;:，；：]/.test(last) ? PAUSE_COMMA : 600;
-        u.onend = () => setTimeout(next, pause);
+        u.rate = rate;
+        u.onend = u.onerror = () => resolve();
         speechSynthesis.speak(u);
+      });
+    }
+
+    // speak a line piece by piece (pieces are separated by commas)
+    async function dictate(text, rate, pause, id) {
+      const pieces = text.split(",").map(s => s.trim()).filter(Boolean);
+      for (const p of pieces) {
+        if (id !== runId) return;
+        await say(p, rate, id);
+        await wait(pause);
       }
-      next();
+    }
+
+    function mark(i) {
+      document.querySelectorAll(".row").forEach(r => r.classList.remove("now"));
+      const el = document.getElementById("row" + i);
+      if (el) {
+        el.classList.add("now");
+        el.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    }
+
+    async function teach(d, id) {
+      if (d.idea) {
+        await say("Idea. Do not write. " + d.idea, RATE_FIRST, id);
+        await wait(1500);
+      }
+      for (let i = 0; i < d.lines.length; i++) {
+        if (id !== runId) return;
+        const L = d.lines[i];
+        mark(i);
+        await say("Line " + (i + 1) + ". Write.", RATE_FIRST, id);
+        await wait(500);
+        await dictate(L.say, RATE_FIRST, PAUSE_FIRST, id);
+        await say("Again.", RATE_FIRST, id);
+        await wait(400);
+        await dictate(L.say, RATE_SECOND, PAUSE_SECOND, id);
+        if (READ_WHY && L.why) {
+          await wait(600);
+          await say("Why. " + L.why, RATE_FIRST, id);
+        }
+        await wait(LINE_PAUSE);
+      }
+      if (d.final && id === runId) {
+        mark("final");
+        await say("Final answer. Write.", RATE_FIRST, id);
+        await wait(500);
+        await dictate(d.final, RATE_FIRST, PAUSE_FIRST, id);
+        await say("Again.", RATE_FIRST, id);
+        await wait(400);
+        await dictate(d.final, RATE_SECOND, PAUSE_SECOND, id);
+        await say("Done.", RATE_FIRST, id);
+      }
+    }
+
+    function parse(text) {
+      try {
+        const a = text.indexOf("{");
+        const b = text.lastIndexOf("}");
+        const d = JSON.parse(text.slice(a, b + 1));
+        d.lines = Array.isArray(d.lines) ? d.lines.filter(l => l && l.say) : [];
+        return d;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function show(d) {
+      let h = "";
+      if (d.idea) h += `<div class="row why">Idea: ${d.idea}</div>`;
+      d.lines.forEach((l, i) => {
+        h += `<div class="row" id="row${i}">Line ${i + 1}: ${l.say}` +
+             (l.why ? `<div class="why">${l.why}</div>` : "") + `</div>`;
+      });
+      if (d.final) h += `<div class="row" id="rowfinal">Final: ${d.final}</div>`;
+      out.innerHTML = h;
     }
 
     // ===== One button =====
     go.onclick = async () => {
+      const id = ++runId;
       try {
         go.disabled = true;
         speechSynthesis.cancel();
-        speakId++;
+        voice = pickVoice();
+        info.textContent = voice ? "Voice: " + voice.name : "";
         out.textContent = "Taking photo...";
 
         const image = await capture();
-        if (navigator.vibrate) navigator.vibrate(150);   // photo done, you can lower the phone
+        if (navigator.vibrate) navigator.vibrate(150); // photo done, lower the phone
         shot.src = image;
         shot.style.display = "block";
         out.textContent = "Photo taken. Solving...";
@@ -139,10 +226,21 @@ Speaking: this will be read aloud. No symbols, no markdown, no LaTeX. Say math i
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ image, prompt: PROMPT }),
         });
-        const d = await r.json();
-        const text = d.text || "No answer.";
-        out.textContent = text;
-        speak(text);
+        const data = await r.json();
+        const text = data.text || "No answer.";
+        const d = parse(text);
+
+        if (!d) {
+          out.textContent = text;
+          await say(text, RATE_FIRST, id);
+        } else if (d.unclear) {
+          out.textContent = "Cannot read: " + d.unclear;
+          await say("I cannot read this part. " + d.unclear + ". Please take the photo again.", RATE_FIRST, id);
+        } else {
+          show(d);
+          go.disabled = false;
+          await teach(d, id);
+        }
       } catch (e) {
         out.textContent = "Error: " + e.message;
       } finally {
