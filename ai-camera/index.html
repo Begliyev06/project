@@ -2,74 +2,268 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Math Dictation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,500;0,600;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
-    body { font-family: sans-serif; margin: 0; padding: 8px; }
-    button { width: 100%; font-size: 26px; padding: 20px; margin-top: 8px; }
-    #shot { width: 100%; margin-top: 8px; display: none; }
-    #out { font-size: 18px; }
-    .row { padding: 8px; margin: 6px 0; border-radius: 8px; background: #f2f2f2; }
-    .now { background: #ffe9a8; font-weight: bold; }
-    .why { color: #666; font-size: 15px; }
-    #info { font-size: 12px; color: #888; }
+    :root {
+      --bg: #16211c;
+      --surface: #1c2a23;
+      --rule: #2b3d33;
+      --chalk: #eef1ea;
+      --chalk-dim: #9fb3a6;
+      --accent: #f2c14e;
+      --warn: #e2725b;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--chalk);
+      font-family: "IBM Plex Mono", monospace;
+    }
+    body {
+      padding: env(safe-area-inset-top, 0px) 16px env(safe-area-inset-bottom, 16px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-width: 640px;
+      margin: 0 auto;
+    }
+    header {
+      padding-top: 14px;
+      text-align: center;
+    }
+    header h1 {
+      font-family: "Source Serif 4", serif;
+      font-weight: 600;
+      font-size: 20px;
+      letter-spacing: 0.02em;
+      margin: 0;
+      color: var(--chalk);
+    }
+    header p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--chalk-dim);
+    }
+
+    .frame {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--rule);
+      background: #0e1713;
+    }
+    video, #shot {
+      width: 100%;
+      display: block;
+      max-height: 32vh;
+      object-fit: cover;
+    }
+    #shot {
+  display: none;
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  box-shadow: 0 2px 10px rgba(0,0,0,.4);
+}
+    .frame::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border: 1px solid rgba(242,193,78,0.0);
+      transition: border-color .3s ease;
+    }
+    .frame.flash::after { border-color: var(--accent); }
+
+    #go {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      width: 112px;
+      height: 112px;
+      align-self: center;
+      margin: 6px 0 2px;
+      background: var(--accent);
+      color: #1a1405;
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 500;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      position: relative;
+      transition: transform .15s ease, box-shadow .2s ease;
+      box-shadow: 0 0 0 0 rgba(242,193,78,0.0);
+    }
+    #go:active { transform: scale(0.96); }
+    #go:focus-visible { outline: 2px solid var(--chalk); outline-offset: 4px; }
+    #go[disabled] { opacity: 0.55; cursor: default; }
+    #go.working {
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(242,193,78,0.35); }
+      50%      { box-shadow: 0 0 0 14px rgba(242,193,78,0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #go.working { animation: none; }
+    }
+
+    #status {
+      text-align: center;
+      font-size: 12px;
+      color: var(--chalk-dim);
+      min-height: 16px;
+    }
+    #status.err { color: var(--warn); }
+
+    #out { display: flex; flex-direction: column; gap: 2px; padding-bottom: 24px; }
+    .question {
+      font-family: "Source Serif 4", serif;
+      font-style: italic;
+      font-size: 16px;
+      line-height: 1.5;
+      color: var(--chalk);
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 12px;
+      margin-bottom: 6px;
+    }
+    .part {
+      font-family: "Source Serif 4", serif;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--accent);
+      margin-top: 16px;
+    }
+    .why {
+      color: var(--chalk-dim);
+      font-size: 13px;
+      padding: 2px 0 10px 28px;
+    }
+    .row {
+      display: flex;
+      gap: 10px;
+      padding: 8px 0;
+      font-size: 15px;
+      line-height: 1.5;
+      border-bottom: 1px solid var(--rule);
+      position: relative;
+    }
+    .row .num {
+      flex: 0 0 20px;
+      color: var(--chalk-dim);
+      font-size: 13px;
+      padding-top: 2px;
+    }
+    .row .txt { flex: 1; }
+    .row.now .txt {
+      background-image: linear-gradient(var(--accent), var(--accent));
+      background-repeat: no-repeat;
+      background-position: 0 100%;
+      background-size: 100% 2px;
+      padding-bottom: 3px;
+    }
+    .row.now .num { color: var(--accent); }
+    .row.final .num { content: ""; }
   </style>
 </head>
 <body>
-  <video id="v" autoplay playsinline width="100%"></video>
-  <button id="go">Take photo and solve</button>
-  <img id="shot">
+
+  <div class="frame" id="frame">
+    <video id="v" autoplay playsinline muted></video>
+    <img id="shot" alt="">
+  </div>
+
+  <button id="go">Pick up chalk</button>
+  <p id="status">Ready</p>
+
   <div id="out"></div>
-  <p id="info"></p>
 
   <script>
     // ===== Settings you can change =====
     const LANG = "en-US";
-    const RATE_FIRST = 0.8;     // first reading speed (lower = slower)
-    const RATE_SECOND = 0.65;   // second reading, slower
-    const PAUSE_FIRST = 1200;   // ms of silence after each piece, first reading
-    const PAUSE_SECOND = 2200;  // ms of silence after each piece, second reading
-    const LINE_PAUSE = 3000;    // ms of silence after a finished line
-    const READ_WHY = true;      // say the short reason after each line (false = skip)
-    const VOICE_NAME = "";      // optional exact voice name; empty = best voice automatically
+    const RATE_FIRST = 0.8;
+    const RATE_SECOND = 0.65;
+    const PAUSE_FIRST = 1200;
+    const PAUSE_SECOND = 2200;
+    const LINE_PAUSE = 3000;
+    const READ_WHY = true;
+    const VOICE_NAME = "";
 
-    const PROMPT = `You are a careful calculus and math tutor. The photo shows a math question. A student will LISTEN and WRITE the solution by hand, copying exactly what you dictate. Reply with ONLY one JSON object, no other text, no code fences.
+    const PROMPT = `You are a careful, warm math and calculus tutor. The photo shows a math question. A student will LISTEN and WRITE the solution by hand, copying exactly what you dictate, and cannot see the photo or the screen. Reply with ONLY one JSON object, no other text, no code fences, no backslashes.
 
 Format:
-{"unclear":"","idea":"","lines":[{"say":"","why":""}],"final":""}
+{"unclear":"","question":"","parts":[{"label":"","task":"","type":"","idea":"","lines":[{"say":"","why":""}],"final":""}]}
 
-Rules:
-1. Read the whole question first. If something is unreadable or cut off, put exactly what you cannot read in "unclear" and leave everything else empty. Never guess missing information.
-2. Decide the question type yourself:
- - Multiple choice: "lines" is an empty list. "final" is the option letter and its value, for example: option B, x equals three. "idea" is one sentence of reason.
- - Final answer only (the question only wants the result, or fill in the blank): "lines" is an empty list. "final" is the answer. "idea" is one sentence of check.
- - Full solution (solve, calculate, prove, show that, find the integral or derivative with working): fill "lines". If you are unsure which type it is, give the full solution.
-3. "idea" is one sentence about the method. The student does not write it.
-4. Each item in "lines" is exactly ONE line that the student writes on paper. "say" is how to dictate that line. "why" is one short sentence of reason, not written.
-5. Use the same dictation words every time:
- - fraction: "fraction, top ..., bottom ..., end fraction"
- - power: "x to the power of 3". If the power is longer than one symbol: "e to the power of, 2 x plus 1, end power"
- - roots: "square root of, ..., end root"
- - integral: "integral sign, ..., d x"
- - logarithm: "ln of absolute value of, x plus 3, end absolute value"
- - brackets: "open bracket" and "close bracket"
- - functions: "sine of x", "cosine of x", "arctan of x"
- - equals sign: "equals"
- - end of an indefinite integral: "plus capital C"
- - derivative: "d y over d x"
-6. Separate the pieces of each "say" with commas, so each piece can be written before the next one. Each piece has at most six words.
-7. Accuracy: solve carefully, then check by differentiating or substituting back. For multiple choice, test every option. If the check fails, redo the problem. If you are still not sure, say so in "idea".
-8. Whole numbers as digits. Decimals in words, like three point five. No symbols, no LaTeX, no markdown, no quotation marks and no backslashes inside the strings.
-9. Reply in English.`;
+Step 1 - Read the whole photo carefully.
+If any part you need is unreadable or cut off, put exactly what you cannot read in "unclear" and leave everything else empty. If something unclear does NOT affect solving the problem (for example a page number or a faint line outside the question), ignore it and continue normally.
+
+Step 2 - Restate the problem.
+Put the full question in "question", in plain spoken words, using the vocabulary rules below. This lets the student confirm the photo was read correctly before any writing starts.
+
+Step 3 - Split into parts.
+Most questions have one part: "parts" has one item, with "label" left empty (do not announce a part).
+If the question has labelled parts like (a), (b), (c), make one item per part, each "label" is that letter. Put that part's own instruction in "task" (for example "find the derivative"), or leave "task" empty if it is the same as "question".
+
+Step 4 - For each part, decide the type and fill it in:
+- "choice" (multiple choice): "lines" is an empty list. "final" is the option letter and its value, for example: option B, x equals three. "idea" is one sentence of reason.
+- "answer" (only the result is wanted: evaluate, simplify, true or false, fill in the blank): "lines" is an empty list. "final" is the answer. "idea" is one sentence of check.
+- "full" (solve, prove, show that, work out in detail): fill "lines" with every step, in writing order. "idea" is one or two sentences on the method, said before any writing. If unsure which type, use "full".
+
+Step 5 - Lines.
+Each item in "lines" is exactly ONE line the student writes on paper, top to bottom, left to right. "say" dictates it. "why" is one short reason sentence, which is NOT written, only heard after the line.
+Separate the pieces of "say" and "final" with commas; each comma is a pause so the student can write that piece before the next one comes. Keep pieces short, generally under six words.
+
+Vocabulary - use these exact words every time, in "say" and "final":
+- fraction: "fraction, top ..., bottom ..., end fraction". Fractions, brackets, roots, and powers can nest. Always close the most recently opened one first, exactly like matching brackets, so order is never ambiguous.
+- power: "x to the power of 3". Negative exponent: "x to the power of negative 2". Long exponent: "e to the power of, 2 x plus 1, end power". Second derivative in power form: "d squared y over d x squared".
+- root: "square root of, ..., end root". Other roots: "cube root of, ..., end root" or "4th root of, ..., end root".
+- absolute value: "absolute value of, ..., end absolute value".
+- indefinite integral: "integral sign, ..., d x" ... ends with "plus capital C".
+- definite integral: "integral sign, from a, to b, of, ..., d x" (no plus C). To evaluate it: "big bracket, ..., close big bracket, evaluated from a to b", then on the next line "equals," the value at b, "minus," the value at a.
+- limit: "limit, as x approaches a, of, ..., end limit".
+- summation: "sum, from i equals 1, to n, of, ..., end sum".
+- derivative: "d y over d x". Prime notation: "f prime of x", second: "f double prime of x". Partial derivative: "partial d y over partial d x".
+- trig: "sine of x", "cosine of x", "tangent of x", "secant of x", "cosecant of x", "cotangent of x". Inverse: "arcsine of x", "arctan of x" (never "to the power of negative 1" for these). Hyperbolic: "hyperbolic sine of x".
+- logarithm: "ln of, ...", "log base 2 of, ...", or plain "log of, ..." for base 10.
+- Greek letters: say the name, "theta", "pi", "alpha", "beta", "lambda", and so on.
+- multiplication: if a number sits directly next to a variable (like 3x), just say them in order with no extra word: "3 x". If two separate expressions are multiplied (like x times y, or f of x times g of x), say "times" between them.
+- subtraction: "minus". A negative sign attached to a single number or variable: "negative 3", "negative x". Keep these two different.
+- equals: "equals". Not equal: "does not equal". Approximately equal: "approximately equals".
+- inequality: "is greater than", "is less than", "is greater than or equal to", "is less than or equal to".
+- brackets: "open bracket" / "close bracket" for any kind, unless it matters, then say "curly bracket".
+- Any real comma inside the math itself, such as between coordinates like x and y in a point, or between items in a list, must be written as the spoken word "comma" - never as an actual comma character. Actual comma characters you type are ONLY pause markers between dictation pieces.
+
+Accuracy: for every part, solve carefully, then check your work by a second method (differentiate an integral, substitute a root back in, test an inequality case). For multiple choice, test every option. If the check fails, redo the part. If still unsure, say so in "idea".
+
+Whole numbers as digits. Decimals in words: "three point five". No LaTeX, no markdown, no quotation marks inside the strings.
+Reply in English.`;
 
     const v = document.getElementById("v");
     const go = document.getElementById("go");
+    const frame = document.getElementById("frame");
     const out = document.getElementById("out");
     const shot = document.getElementById("shot");
-    const info = document.getElementById("info");
+    const status = document.getElementById("status");
     let track = null;
     let runId = 0;
     let voice = null;
+
+    function setStatus(text, isErr) {
+      status.textContent = text;
+      status.classList.toggle("err", !!isErr);
+    }
 
     // ===== Camera: sharp, continuous focus =====
     navigator.mediaDevices
@@ -82,7 +276,8 @@ Rules:
         try {
           await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
         } catch (e) {}
-      });
+      })
+      .catch(() => setStatus("Camera not available", true));
 
     function shrink(source, w, h) {
       const scale = Math.min(1, 2000 / Math.max(w, h));
@@ -130,7 +325,6 @@ Rules:
       });
     }
 
-    // speak a line piece by piece (pieces are separated by commas)
     async function dictate(text, rate, pause, id) {
       const pieces = text.split(",").map(s => s.trim()).filter(Boolean);
       for (const p of pieces) {
@@ -140,24 +334,37 @@ Rules:
       }
     }
 
-    function mark(i) {
+    function mark(key) {
       document.querySelectorAll(".row").forEach(r => r.classList.remove("now"));
-      const el = document.getElementById("row" + i);
+      const el = document.getElementById(key);
       if (el) {
         el.classList.add("now");
         el.scrollIntoView({ block: "center", behavior: "smooth" });
       }
     }
 
-    async function teach(d, id) {
-      if (d.idea) {
-        await say("Idea. Do not write. " + d.idea, RATE_FIRST, id);
+    async function teachPart(p, pi, id) {
+      if (p.label) {
+        await say("Part " + p.label + ".", RATE_FIRST, id);
+        await wait(800);
+      }
+      if (p.task) {
+        setStatus("Reading the task...");
+        await say("This part asks: " + p.task, RATE_FIRST, id);
+        await wait(1000);
+      }
+      if (p.idea) {
+        setStatus("Explaining the idea...");
+        await say("Idea. Do not write. " + p.idea, RATE_FIRST, id);
         await wait(1500);
       }
-      for (let i = 0; i < d.lines.length; i++) {
+      const lines = Array.isArray(p.lines) ? p.lines : [];
+      for (let i = 0; i < lines.length; i++) {
         if (id !== runId) return;
-        const L = d.lines[i];
-        mark(i);
+        const L = lines[i];
+        if (!L || !L.say) continue;
+        mark("p" + pi + "l" + i);
+        setStatus("Line " + (i + 1) + " of " + lines.length + (p.label ? " · part " + p.label : ""));
         await say("Line " + (i + 1) + ". Write.", RATE_FIRST, id);
         await wait(500);
         await dictate(L.say, RATE_FIRST, PAUSE_FIRST, id);
@@ -170,16 +377,31 @@ Rules:
         }
         await wait(LINE_PAUSE);
       }
-      if (d.final && id === runId) {
-        mark("final");
+      if (p.final && id === runId) {
+        mark("p" + pi + "final");
+        setStatus("Final answer" + (p.label ? " · part " + p.label : ""));
         await say("Final answer. Write.", RATE_FIRST, id);
         await wait(500);
-        await dictate(d.final, RATE_FIRST, PAUSE_FIRST, id);
+        await dictate(p.final, RATE_FIRST, PAUSE_FIRST, id);
         await say("Again.", RATE_FIRST, id);
         await wait(400);
-        await dictate(d.final, RATE_SECOND, PAUSE_SECOND, id);
-        await say("Done.", RATE_FIRST, id);
+        await dictate(p.final, RATE_SECOND, PAUSE_SECOND, id);
       }
+    }
+
+    async function teach(d, id) {
+      if (d.question) {
+        setStatus("Reading the question...");
+        await say("Question. " + d.question, RATE_FIRST, id);
+        await wait(1500);
+      }
+      const parts = Array.isArray(d.parts) ? d.parts : [];
+      for (let pi = 0; pi < parts.length; pi++) {
+        if (id !== runId) return;
+        await teachPart(parts[pi], pi, id);
+        await wait(1000);
+      }
+      if (id === runId) setStatus("Done. Press the chalk for the next problem.");
     }
 
     function parse(text) {
@@ -187,7 +409,10 @@ Rules:
         const a = text.indexOf("{");
         const b = text.lastIndexOf("}");
         const d = JSON.parse(text.slice(a, b + 1));
-        d.lines = Array.isArray(d.lines) ? d.lines.filter(l => l && l.say) : [];
+        d.parts = Array.isArray(d.parts) ? d.parts : [];
+        d.parts.forEach(p => {
+          p.lines = Array.isArray(p.lines) ? p.lines.filter(l => l && l.say) : [];
+        });
         return d;
       } catch (e) {
         return null;
@@ -196,12 +421,17 @@ Rules:
 
     function show(d) {
       let h = "";
-      if (d.idea) h += `<div class="row why">Idea: ${d.idea}</div>`;
-      d.lines.forEach((l, i) => {
-        h += `<div class="row" id="row${i}">Line ${i + 1}: ${l.say}` +
-             (l.why ? `<div class="why">${l.why}</div>` : "") + `</div>`;
+      if (d.question) h += `<div class="question">${d.question}</div>`;
+      d.parts.forEach((p, pi) => {
+        if (p.label) h += `<div class="part">Part ${p.label}</div>`;
+        if (p.task) h += `<div class="why">${p.task}</div>`;
+        if (p.idea) h += `<div class="why">${p.idea}</div>`;
+        p.lines.forEach((l, i) => {
+          h += `<div class="row" id="p${pi}l${i}"><span class="num">${i + 1}</span><span class="txt">${l.say}</span></div>` +
+               (l.why ? `<div class="why">${l.why}</div>` : "");
+        });
+        if (p.final) h += `<div class="row final" id="p${pi}final"><span class="num">=</span><span class="txt">${p.final}</span></div>`;
       });
-      if (d.final) h += `<div class="row" id="rowfinal">Final: ${d.final}</div>`;
       out.innerHTML = h;
     }
 
@@ -210,16 +440,20 @@ Rules:
       const id = ++runId;
       try {
         go.disabled = true;
+        go.classList.add("working");
+        go.textContent = "Reading…";
         speechSynthesis.cancel();
         voice = pickVoice();
-        info.textContent = voice ? "Voice: " + voice.name : "";
-        out.textContent = "Taking photo...";
+        setStatus("Taking photo...");
 
         const image = await capture();
-        if (navigator.vibrate) navigator.vibrate(150); // photo done, lower the phone
+        if (navigator.vibrate) navigator.vibrate(150);
+        frame.classList.add("flash");
+        setTimeout(() => frame.classList.remove("flash"), 400);
         shot.src = image;
         shot.style.display = "block";
-        out.textContent = "Photo taken. Solving...";
+        v.style.display = "none";
+        setStatus("Solving...");
 
         const r = await fetch("/api/analyze", {
           method: "POST",
@@ -230,20 +464,25 @@ Rules:
         const text = data.text || "No answer.";
         const d = parse(text);
 
+        go.classList.remove("working");
+        go.textContent = "Pick up chalk";
+        go.disabled = false;
+
         if (!d) {
           out.textContent = text;
+          setStatus("Reading raw answer...");
           await say(text, RATE_FIRST, id);
         } else if (d.unclear) {
-          out.textContent = "Cannot read: " + d.unclear;
+          setStatus("Could not read part of the photo", true);
           await say("I cannot read this part. " + d.unclear + ". Please take the photo again.", RATE_FIRST, id);
         } else {
           show(d);
-          go.disabled = false;
           await teach(d, id);
         }
       } catch (e) {
-        out.textContent = "Error: " + e.message;
-      } finally {
+        setStatus("Error: " + e.message, true);
+        go.classList.remove("working");
+        go.textContent = "Pick up chalk";
         go.disabled = false;
       }
     };
