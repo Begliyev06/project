@@ -3,62 +3,136 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AI Camera</title>
+  <title>Math Solver</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 8px; }
+    button { width: 100%; font-size: 26px; padding: 20px; margin-top: 8px; }
+    #shot { width: 100%; margin-top: 8px; display: none; }
+    #out { white-space: pre-wrap; font-size: 18px; }
+    #info { font-size: 12px; color: #888; }
+  </style>
 </head>
 <body>
   <video id="v" autoplay playsinline width="100%"></video>
-  <button id="b" style="width:100%;font-size:24px;padding:16px">Read text</button>
+  <button id="go">Take photo and solve</button>
+  <img id="shot">
   <p id="out"></p>
+  <p id="info"></p>
 
   <script>
-    const LANG = "en-US"; // voice language: "zh-CN" Chinese, "ru-RU" Russian, "tr-TR" Turkish
-    const PROMPT =
-      "Read the text in this photo exactly as written, in reading order. " +
-      "Keep the punctuation. Reply with only the text, no comments.";
+    // ===== Settings =====
+    const LANG = "en-US";
+    const RATE = 0.8;             // speed: lower = slower
+    const PAUSE_SENTENCE = 2500;  // ms of silence after a sentence (time to write)
+    const PAUSE_COMMA = 400;
+    const VOICE_NAME = "";        // optional: exact voice name; empty = best voice automatically
+
+    const PROMPT = `You are a careful math tutor. The photo shows a math question. A student will listen and WRITE the answer by hand, slowly, so speak in the exact order it should be written.
+
+First read the whole question carefully. If any part is unclear or cut off, say exactly what you cannot read, and stop. Never guess missing information.
+
+Then decide the question type yourself and answer in that style:
+1. Multiple choice: say "The answer is option", then the letter and its value. Then give a reason in two sentences at most.
+2. Final answer only (find the value, evaluate, simplify, true or false): say "The final answer is", then the answer. Then one short sentence of check. No steps.
+3. Full solution (solve, prove, show that, work out in detail, or several parts): give every step in writing order. Start each step with "Step one", "Step two", and so on. One short sentence per step. Finish with "Final answer:".
+
+Accuracy: solve carefully. Before answering, check by substituting back or by a second method. For multiple choice, test every option, not only the first. If the check does not match, redo it. If you are still not sure, say so.
+
+Speaking: this will be read aloud. No symbols, no markdown, no LaTeX. Say math in words, in writing order: "x squared", "open bracket x plus two close bracket", "numerator three over denominator x", "square root of", "equals", "three point five". Put each step on its own line. Reply in English.`;
 
     const v = document.getElementById("v");
-    const b = document.getElementById("b");
+    const go = document.getElementById("go");
     const out = document.getElementById("out");
+    const shot = document.getElementById("shot");
+    const info = document.getElementById("info");
+    let track = null;
+    let speakId = 0;
 
+    // ===== Camera (sharp + continuous focus) =====
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" } })
-      .then(s => (v.srcObject = s));
+      .getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+      })
+      .then(async s => {
+        v.srcObject = s;
+        track = s.getVideoTracks()[0];
+        try {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+        } catch (e) {}
+      });
+
+    // ===== Take photo =====
+    function shrink(source, w, h) {
+      const scale = Math.min(1, 2000 / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.85);
+    }
+
+    async function capture() {
+      if (track && window.ImageCapture) {
+        try {
+          const blob = await new ImageCapture(track).takePhoto(); // focuses, then takes a full photo
+          const bmp = await createImageBitmap(blob);
+          return shrink(bmp, bmp.width, bmp.height);
+        } catch (e) {}
+      }
+      return shrink(v, v.videoWidth, v.videoHeight);
+    }
+
+    // ===== Voice =====
+    function pickVoice() {
+      const vs = speechSynthesis.getVoices().filter(x => x.lang.startsWith(LANG.slice(0, 2)));
+      return (
+        vs.find(x => VOICE_NAME && x.name === VOICE_NAME) ||
+        vs.find(x => /premium|enhanced|natural|neural/i.test(x.name)) ||
+        vs.find(x => /google/i.test(x.name)) ||
+        vs[0] ||
+        null
+      );
+    }
 
     function speak(text) {
       speechSynthesis.cancel();
+      const id = ++speakId;
       text = text.replace(/[*#_`]/g, "");
-      const voices = speechSynthesis.getVoices().filter(x => x.lang.startsWith(LANG.slice(0, 2)));
-      const voice =
-        voices.find(x => /natural|neural|google|enhanced|premium/i.test(x.name)) || voices[0];
+      const voice = pickVoice();
+      info.textContent = voice ? "Voice: " + voice.name : "";
       const parts = text.match(/[^.!?,;:。！？，；：\n]+[.!?,;:。！？，；：]*/g) || [text];
       let i = 0;
 
       function next() {
-        if (i >= parts.length) return;
+        if (id !== speakId || i >= parts.length) return;
         const part = parts[i++].trim();
         if (!part) return next();
         const u = new SpeechSynthesisUtterance(part);
         u.lang = LANG;
         if (voice) u.voice = voice;
-        u.rate = 0.85;
+        u.rate = RATE;
         const last = part.slice(-1);
-        const pause = /[.!?。！？]/.test(last) ? 700 : /[,;:，；：]/.test(last) ? 300 : 100;
+        const pause = /[.!?。！？]/.test(last) ? PAUSE_SENTENCE
+                    : /[,;:，；：]/.test(last) ? PAUSE_COMMA : 600;
         u.onend = () => setTimeout(next, pause);
         speechSynthesis.speak(u);
       }
       next();
     }
 
-    b.onclick = async () => {
+    // ===== One button =====
+    go.onclick = async () => {
       try {
-        b.disabled = true;
-        out.textContent = "Reading...";
+        go.disabled = true;
+        speechSynthesis.cancel();
+        speakId++;
+        out.textContent = "Taking photo...";
 
-        const c = document.createElement("canvas");
-        c.width = v.videoWidth;
-        c.height = v.videoHeight;
-        c.getContext("2d").drawImage(v, 0, 0);
-        const image = c.toDataURL("image/jpeg", 0.8);
+        const image = await capture();
+        if (navigator.vibrate) navigator.vibrate(150);   // photo done, you can lower the phone
+        shot.src = image;
+        shot.style.display = "block";
+        out.textContent = "Photo taken. Solving...";
 
         const r = await fetch("/api/analyze", {
           method: "POST",
@@ -66,12 +140,13 @@
           body: JSON.stringify({ image, prompt: PROMPT }),
         });
         const d = await r.json();
-        out.textContent = d.text;
-        speak(d.text);
+        const text = d.text || "No answer.";
+        out.textContent = text;
+        speak(text);
       } catch (e) {
         out.textContent = "Error: " + e.message;
       } finally {
-        b.disabled = false;
+        go.disabled = false;
       }
     };
   </script>
