@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -59,30 +59,30 @@
       border: 1px solid var(--rule);
       background: #0e1713;
     }
-    video, #shot {
+    video {
       width: 100%;
       display: block;
       max-height: 32vh;
       object-fit: cover;
     }
     #shot {
-  display: none;
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 72px;
-  height: 72px;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--accent);
-  box-shadow: 0 2px 10px rgba(0,0,0,.4);
-}
+      display: none;
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--accent);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+    }
     .frame::after {
       content: "";
       position: absolute;
       inset: 0;
       pointer-events: none;
-      border: 1px solid rgba(242,193,78,0.0);
+      border: 1px solid rgba(242, 193, 78, 0.0);
       transition: border-color .3s ease;
     }
     .frame.flash::after { border-color: var(--accent); }
@@ -104,7 +104,7 @@
       cursor: pointer;
       position: relative;
       transition: transform .15s ease, box-shadow .2s ease;
-      box-shadow: 0 0 0 0 rgba(242,193,78,0.0);
+      box-shadow: 0 0 0 0 rgba(242, 193, 78, 0.0);
     }
     #go:active { transform: scale(0.96); }
     #go:focus-visible { outline: 2px solid var(--chalk); outline-offset: 4px; }
@@ -113,8 +113,8 @@
       animation: pulse 1.4s ease-in-out infinite;
     }
     @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(242,193,78,0.35); }
-      50%      { box-shadow: 0 0 0 14px rgba(242,193,78,0); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(242, 193, 78, 0.35); }
+      50%      { box-shadow: 0 0 0 14px rgba(242, 193, 78, 0); }
     }
     @media (prefers-reduced-motion: reduce) {
       #go.working { animation: none; }
@@ -175,14 +175,13 @@
       padding-bottom: 3px;
     }
     .row.now .num { color: var(--accent); }
-    .row.final .num { content: ""; }
   </style>
 </head>
 <body>
 
   <div class="frame" id="frame">
     <video id="v" autoplay playsinline muted></video>
-    <img id="shot" alt="">
+    <img id="shot" alt="Captured math problem thumbnail">
   </div>
 
   <button id="go">Pick up chalk</button>
@@ -311,6 +310,13 @@ Reply in English.`;
       );
     }
 
+    if ("speechSynthesis" in window) {
+      voice = pickVoice();
+      speechSynthesis.onvoiceschanged = () => {
+        voice = pickVoice();
+      };
+    }
+
     const wait = ms => new Promise(r => setTimeout(r, ms));
 
     function say(text, rate, id) {
@@ -408,6 +414,7 @@ Reply in English.`;
       try {
         const a = text.indexOf("{");
         const b = text.lastIndexOf("}");
+        if (a === -1 || b === -1 || b < a) return null;
         const d = JSON.parse(text.slice(a, b + 1));
         d.parts = Array.isArray(d.parts) ? d.parts : [];
         d.parts.forEach(p => {
@@ -419,20 +426,35 @@ Reply in English.`;
       }
     }
 
+    function makeEl(tag, className, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text !== undefined) el.textContent = text;
+      return el;
+    }
+
+    function makeRow(id, label, text, extraClass) {
+      const row = makeEl("div", "row" + (extraClass ? " " + extraClass : ""));
+      row.id = id;
+      row.append(makeEl("span", "num", label), makeEl("span", "txt", text));
+      return row;
+    }
+
     function show(d) {
-      let h = "";
-      if (d.question) h += `<div class="question">${d.question}</div>`;
+      out.textContent = "";
+      if (d.question) out.appendChild(makeEl("div", "question", d.question));
       d.parts.forEach((p, pi) => {
-        if (p.label) h += `<div class="part">Part ${p.label}</div>`;
-        if (p.task) h += `<div class="why">${p.task}</div>`;
-        if (p.idea) h += `<div class="why">${p.idea}</div>`;
+        if (p.label) out.appendChild(makeEl("div", "part", "Part " + p.label));
+        if (p.task) out.appendChild(makeEl("div", "why", p.task));
+        if (p.idea) out.appendChild(makeEl("div", "why", p.idea));
         p.lines.forEach((l, i) => {
-          h += `<div class="row" id="p${pi}l${i}"><span class="num">${i + 1}</span><span class="txt">${l.say}</span></div>` +
-               (l.why ? `<div class="why">${l.why}</div>` : "");
+          out.appendChild(makeRow("p" + pi + "l" + i, String(i + 1), l.say));
+          if (l.why) out.appendChild(makeEl("div", "why", l.why));
         });
-        if (p.final) h += `<div class="row final" id="p${pi}final"><span class="num">=</span><span class="txt">${p.final}</span></div>`;
+        if (p.final) {
+          out.appendChild(makeRow("p" + pi + "final", "=", p.final, "final"));
+        }
       });
-      out.innerHTML = h;
     }
 
     // ===== One button =====
@@ -443,7 +465,7 @@ Reply in English.`;
         go.classList.add("working");
         go.textContent = "Reading…";
         speechSynthesis.cancel();
-        voice = pickVoice();
+        if (!voice) voice = pickVoice();
         setStatus("Taking photo...");
 
         const image = await capture();
@@ -452,7 +474,6 @@ Reply in English.`;
         setTimeout(() => frame.classList.remove("flash"), 400);
         shot.src = image;
         shot.style.display = "block";
-        v.style.display = "none";
         setStatus("Solving...");
 
         const r = await fetch("/api/analyze", {
@@ -460,6 +481,10 @@ Reply in English.`;
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ image, prompt: PROMPT }),
         });
+        if (!r.ok) {
+          const errText = (await r.text()).trim();
+          throw new Error(`Server error (${r.status})${errText ? ": " + errText.slice(0, 120) : ""}`);
+        }
         const data = await r.json();
         const text = data.text || "No answer.";
         const d = parse(text);
