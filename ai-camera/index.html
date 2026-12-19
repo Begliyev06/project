@@ -287,13 +287,130 @@ Reply in English.`;
       return c.toDataURL("image/jpeg", 0.85);
     }
 
-    async function capture() {
-      if (track && window.ImageCapture) {
+    // ===== Camera: sharp, continuous focus, auto-restart =====
+    async function startCamera() {
+      if (track && track.readyState === "live") return;
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        v.srcObject = s;
+        await v.play();
+        track = s.getVideoTracks()[0];
         try {
-          const blob = await new ImageCapture(track).takePhoto();
-          const bmp = await createImageBitmap(blob);
-          return shrink(bmp, bmp.width, bmp.height);
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
         } catch (e) {}
+      } catch (e) {
+        setStatus("Camera not available", true);
+      }
+    }
+
+    startCamera();
+
+    function shrink(source, w, h) {
+      const scale = Math.min(1, 2000 / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.85);
+    }
+
+    // ===== Camera: sharp, continuous focus, auto-restart =====
+    async function startCamera() {
+      if (track && track.readyState === "live") return;
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        v.srcObject = s;
+        await v.play();
+        track = s.getVideoTracks()[0];
+        try {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+        } catch (e) {}
+      } catch (e) {
+        setStatus("Camera not available", true);
+      }
+    }
+
+    startCamera();
+
+    function shrink(source, w, h) {
+      const scale = Math.min(1, 2000 / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.85);
+    }
+
+    // ===== Camera: sharp, continuous focus, auto-restart =====
+    async function startCamera() {
+      if (track && track.readyState === "live") return;
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        v.srcObject = s;
+        await v.play();
+        track = s.getVideoTracks()[0];
+        try {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+        } catch (e) {}
+      } catch (e) {
+        setStatus("Camera not available", true);
+      }
+    }
+
+    startCamera();
+
+    function shrink(source, w, h) {
+      const scale = Math.min(1, 2000 / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.85);
+    }
+
+    // ===== Camera: sharp, continuous focus, auto-restart =====
+    async function startCamera() {
+      if (track && track.readyState === "live") return;
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        v.srcObject = s;
+        await v.play();
+        track = s.getVideoTracks()[0];
+        try {
+          await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+        } catch (e) {}
+      } catch (e) {
+        setStatus("Camera not available", true);
+      }
+    }
+
+    startCamera();
+
+    function shrink(source, w, h) {
+      const scale = Math.min(1, 2000 / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * scale);
+      c.height = Math.round(h * scale);
+      c.getContext("2d").drawImage(source, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.85);
+    }
+
+    async function capture() {
+      if (!track || track.readyState !== "live" || !v.videoWidth) {
+        await startCamera();
+        // Give the video a moment to produce a fresh frame
+        await wait(300);
+      }
+      if (!v.videoWidth || !v.videoHeight) {
+        throw new Error("Camera feed is not ready yet");
       }
       return shrink(v, v.videoWidth, v.videoHeight);
     }
