@@ -50,6 +50,108 @@ Accuracy: for every part, solve carefully, then check your work by a second meth
 Whole numbers as digits. Decimals in words: "three point five". No LaTeX, no markdown, no quotation marks inside the strings.
 Reply in English.`;
 
+const RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    unclear: { type: "STRING" },
+    question: { type: "STRING" },
+    parts: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          label: { type: "STRING" },
+          task: { type: "STRING" },
+          type: { type: "STRING" },
+          idea: { type: "STRING" },
+          lines: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                say: { type: "STRING" },
+                why: { type: "STRING" },
+              },
+              required: ["say", "why"],
+            },
+          },
+          final: { type: "STRING" },
+        },
+        required: ["label", "task", "type", "idea", "lines", "final"],
+      },
+    },
+  },
+  required: ["unclear", "question", "parts"],
+};
+
+function parseModelJson(raw) {
+  const cleaned = String(raw || "")
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  const parsed = JSON.parse(cleaned);
+  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.parts)) {
+    throw new Error("Invalid JSON structure from model");
+  }
+  return parsed;
+}
+
+function buildReadableAndSpeech(parsed) {
+  if (parsed.unclear && parsed.unclear.trim()) {
+    const msg = "Photo unclear: " + parsed.unclear.trim();
+    return { speech: msg, solution: msg };
+  }
+
+  const speechChunks = [];
+  const displayLines = [];
+
+  if (parsed.question && parsed.question.trim()) {
+    speechChunks.push(parsed.question.trim());
+    displayLines.push(parsed.question.trim());
+  }
+
+  for (const part of parsed.parts) {
+    if (part.label && part.label.trim()) {
+      speechChunks.push("Question " + part.label.trim() + ".");
+      displayLines.push("\n--- Question " + part.label.trim() + " ---");
+    } else if (displayLines.length > 0) {
+      displayLines.push("");
+    }
+
+    if (part.task && part.task.trim()) {
+      speechChunks.push(part.task.trim());
+      displayLines.push("Task: " + part.task.trim());
+    }
+    if (part.idea && part.idea.trim()) {
+      speechChunks.push(part.idea.trim());
+      displayLines.push("Idea: " + part.idea.trim());
+    }
+
+    if (Array.isArray(part.lines)) {
+      part.lines.forEach((line, idx) => {
+        if (line.say && line.say.trim()) {
+          speechChunks.push("Write: " + line.say.trim());
+          displayLines.push(`${idx + 1}. ${line.say.trim()}`);
+        }
+        if (line.why && line.why.trim()) {
+          speechChunks.push(line.why.trim());
+          displayLines.push(`   (${line.why.trim()})`);
+        }
+      });
+    }
+
+    if (part.final && part.final.trim()) {
+      speechChunks.push("Final answer: " + part.final.trim());
+      displayLines.push("Final: " + part.final.trim());
+    }
+  }
+
+  return {
+    speech: speechChunks.join("\n"),
+    solution: displayLines.join("\n").trim(),
+  };
+}
+
 module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -64,21 +166,30 @@ module.exports = async (req, res) => {
     return res.status(500).json({ error: "Missing GEMINI_API_KEY" });
   }
 
-  const { image } = req.body || {};
+  const reqBody =
+    typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+  const { image, mimeType } = reqBody;
   if (!image || typeof image !== "string") {
     return res.status(400).json({ error: "Missing image" });
   }
 
-  const base64 = image.includes(",") ? image.split(",")[1] : image;
-  const body = JSON.stringify({
+  const safeMime =
+    typeof mimeType === "string" && mimeType.startsWith("image/")
+      ? mimeType
+      : "image/jpeg";
+  const base64 = (image.includes(",") ? image.split(",")[1] : image).trim();
+
+  const payload = JSON.stringify({
     contents: [{
       parts: [
         { text: DEFAULT_PROMPT },
-        { inline_data: { mime_type: "image/jpeg", data: base64 } },
+        { inline_data: { mime_type: safeMime, data: base64 } },
       ],
     }],
     generationConfig: {
+      temperature: 0.15,
       responseMimeType: "application/json",
+      responseSchema: RESPONSE_SCHEMA,
     },
   });
 
@@ -94,23 +205,43 @@ module.exports = async (req, res) => {
               "content-type": "application/json",
               "x-goog-api-key": process.env.GEMINI_API_KEY,
             },
-            body,
+            body: payload,
+            signal: AbortSignal.timeout(25000),
           }
         );
 
-        const data = await r.json();
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (r.ok && text) return res.status(200).json({ text });
-
-        last = data.error?.message || `HTTP ${r.status}`;
-        if (r.status >= 400 && r.status < 500 && r.status !== 429) {
-          return res.status(r.status).json({ error: last });
+        const rawBody = await r.text();
+        let data = null;
+        try {
+          data = JSON.parse(rawBody);
+        } catch {
+          last = `Non-JSON response (HTTP ${r.status})`;
+          continue;
         }
+
+        if (!r.ok) {
+          last = data.error?.message || `HTTP ${r.status}`;
+          if (r.status >= 400 && r.status < 500 && r.status !== 429) {
+            return res.status(r.status).json({ error: last });
+          }
+          continue;
+        }
+
+        const candidate = data.candidates?.[0];
+        const text = candidate?.content?.parts?.[0]?.text;
+        if (!text) {
+          last = `Empty candidate (finishReason=${candidate?.finishReason || "unknown"})`;
+          continue;
+        }
+
+        const parsed = parseModelJson(text);
+        const { speech, solution } = buildReadableAndSpeech(parsed);
+        return res.status(200).json({ parsed, speech, solution, model });
       } catch (e) {
         last = e.message;
       }
     }
-    if (round === 0) await new Promise(ok => setTimeout(ok, 1500));
+    if (round === 0) await new Promise((ok) => setTimeout(ok, 1500));
   }
 
   return res.status(502).json({ error: "Gemini is busy, try again: " + last });
